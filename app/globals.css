@@ -772,6 +772,31 @@ body { width:100%; overflow-x:hidden; -webkit-text-size-adjust:100%; }
 .division-member-config-field > span:nth-child(2) { grid-column:2; }
 .division-member-config-field input { grid-column:1 / -1; }
 .division-member-config-field .member-color { width:8px; height:8px; border-radius:50%; }
+.division-scope-panel { margin-bottom:14px; padding:16px; }
+.division-scope-panel .panel-heading { align-items:flex-start; margin-bottom:14px; }
+.division-scope-summary { display:grid; justify-items:end; gap:3px; min-width:130px; color:var(--muted); text-align:right; }
+.division-scope-summary strong { color:var(--accent); font-family:'Space Grotesk'; font-size:22px; line-height:1; }
+.division-scope-summary span { font-size:9px; }
+.division-scope-controls { display:flex; align-items:stretch; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.division-scope-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; flex:1; }
+.division-scope-mode { display:flex; align-items:flex-start; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:9px; cursor:pointer; background:rgba(255,255,255,.018); }
+.division-scope-mode.active { border-color:rgba(128,226,176,.45); background:rgba(128,226,176,.065); }
+.division-scope-mode input { flex:0 0 auto; margin-top:2px; accent-color:var(--accent); }
+.division-scope-mode span { display:grid; gap:3px; min-width:0; }
+.division-scope-mode strong { font-size:10px; }
+.division-scope-mode small { color:var(--muted); font-size:8px; line-height:1.35; }
+.division-scope-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; }
+.division-scope-note { padding:10px 0 0; color:var(--muted); font-size:9px; line-height:1.45; }
+.division-scope-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; max-height:300px; overflow:auto; padding:10px 2px 2px 0; }
+.division-scope-item { display:flex; align-items:center; gap:8px; min-width:0; padding:9px 10px; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.018); cursor:pointer; }
+.division-scope-item:hover, .division-scope-item.selected { border-color:rgba(128,226,176,.38); background:rgba(128,226,176,.055); }
+.division-scope-item input { flex:0 0 auto; accent-color:var(--accent); }
+.division-scope-item-main { display:grid; gap:3px; min-width:0; flex:1; }
+.division-scope-item-main strong { overflow:hidden; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.division-scope-item-main small { overflow:hidden; color:var(--muted); font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+.division-scope-item-status { color:var(--muted); font-size:8px; white-space:nowrap; }
+.division-scope-item.selected .division-scope-item-status { color:var(--accent); }
+.division-scope-item:has(input:disabled) { cursor:not-allowed; opacity:.78; }
 .danger-icon { color:var(--danger); }
 .division-alert { display:flex; align-items:center; gap:8px; padding:10px 13px; margin:0 0 14px; border:1px solid rgba(128,226,176,.2); border-radius:10px; color:var(--accent); background:rgba(128,226,176,.06); font-size:11px; line-height:1.45; }
 .division-alert.error { color:#ffb1b1; border-color:rgba(255,140,140,.25); background:rgba(255,140,140,.06); }
@@ -1014,6 +1039,13 @@ body { width:100%; overflow-x:hidden; -webkit-text-size-adjust:100%; }
   .income-members-panel, .income-receipt-card, .income-expense-form { padding:14px; }
   .division-heading .page-heading-actions { width:100%; }
   .division-heading .page-heading-actions .button { flex:1; min-width:0; }
+  .division-scope-panel { padding:14px; }
+  .division-scope-panel .panel-heading { gap:10px; }
+  .division-scope-summary { min-width:95px; }
+  .division-scope-controls { align-items:stretch; flex-direction:column; }
+  .division-scope-modes { grid-template-columns:1fr; }
+  .division-scope-actions { justify-content:flex-start; }
+  .division-scope-list { grid-template-columns:1fr; max-height:360px; }
   .division-toolbar { align-items:stretch; flex-wrap:wrap; }
   .division-scenario-select, .division-name-field { min-width:0; flex:1 1 100%; }
   .division-toolbar-actions { justify-content:flex-end; width:100%; }
