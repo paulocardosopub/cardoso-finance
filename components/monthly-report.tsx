@@ -301,17 +301,11 @@ export function downloadMonthlyReportPdf(report: MonthlyReportData, categories: 
   const setText = (color: [number, number, number]) => doc.setTextColor(color[0], color[1], color[2]);
   const shortText = (value: string, max = 28) => value.length > max ? `${value.slice(0, max - 1)}…` : value;
   const drawBackground = () => { setFill(colors.bg); doc.rect(0, 0, pageWidth, pageHeight, "F"); };
-  const drawSmallHeader = () => {
-    setFill(colors.green); doc.roundedRect(margin, 10, 10, 10, 2, 2, "F");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); setText(colors.bg); doc.text("CF", margin + 5, 16.4, { align: "center" });
-    setText(colors.text); doc.setFontSize(9); doc.text("CARDOSO FINANCE", margin + 14, 16.5);
-    setText(colors.muted); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text(pdfText(report.monthLabel), pageWidth - margin, 16.5, { align: "right" });
-  };
   const drawFooter = (pageNumber: number) => {
     setStroke(colors.line); doc.setLineWidth(.25); doc.line(margin, pageHeight - 14, pageWidth - margin, pageHeight - 14);
     setText(colors.muted); doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.text("Cardoso Finance · relatório gerencial", margin, pageHeight - 8); doc.text(`Página ${pageNumber}`, pageWidth - margin, pageHeight - 8, { align: "right" });
   };
-  const newPage = () => { doc.addPage(); drawBackground(); drawSmallHeader(); cursor = 25; };
+  const newPage = () => { doc.addPage(); drawBackground(); cursor = 18; };
   const ensureSpace = (height: number) => { if (cursor + height > pageHeight - 20) newPage(); };
   const sectionTitle = (title: string, subtitle?: string) => {
     ensureSpace(subtitle ? 13 : 9);
@@ -369,7 +363,7 @@ export function downloadMonthlyReportPdf(report: MonthlyReportData, categories: 
     cursor += cardHeight + 10;
   };
   const table = (head: string[], body: string[][]) => {
-    autoTable(doc, { startY: cursor, margin: { left: margin, right: margin, top: 24, bottom: 19 }, head: [head.map(pdfText)], body: body.map((row) => row.map(pdfText)), theme: "grid", styles: { font: "helvetica", fontSize: 7, cellPadding: 2.1, textColor: colors.text, fillColor: colors.surface, lineColor: colors.line, lineWidth: .2, overflow: "linebreak" }, headStyles: { fillColor: colors.surfaceAlt, textColor: colors.green, fontStyle: "bold" }, alternateRowStyles: { fillColor: [20, 32, 48] }, willDrawPage: (data) => { if (data.pageNumber > 1) { drawBackground(); drawSmallHeader(); } } });
+    autoTable(doc, { startY: cursor, margin: { left: margin, right: margin, top: 12, bottom: 19 }, head: [head.map(pdfText)], body: body.map((row) => row.map(pdfText)), theme: "grid", styles: { font: "helvetica", fontSize: 7, cellPadding: 2.1, textColor: colors.text, fillColor: colors.surface, lineColor: colors.line, lineWidth: .2, overflow: "linebreak" }, headStyles: { fillColor: colors.surfaceAlt, textColor: colors.green, fontStyle: "bold" }, alternateRowStyles: { fillColor: [20, 32, 48] }, willDrawPage: (data) => { if (data.pageNumber > 1) drawBackground(); } });
     cursor = (doc.lastAutoTable?.finalY ?? cursor) + 5;
   };
   drawBackground();
