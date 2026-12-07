@@ -1,5 +1,4 @@
 import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
 import { brl } from "@/lib/format";
 import { divisionMembers, type DivisionAssignment, type DivisionMember, type DivisionMetrics, type DivisionUnit, type EqualizationTransfer } from "@/lib/division";
 
@@ -37,41 +36,24 @@ function money(value: number | null | undefined) {
   return brl(Number(value ?? 0));
 }
 
-function signedMoney(value: number) {
-  return `${value >= 0 ? "+" : "-"}${money(Math.abs(value))}`;
-}
-
-function assignmentName(assignment: DivisionAssignment, members: DivisionMember[]) {
-  if (assignment === "shared") return "Compartilhado";
-  return members.find((member) => member.id === assignment)?.name ?? "Pendente";
+function colorFromHex(value: string | undefined, fallback: PdfColor): PdfColor {
+  const match = value?.match(/^#?([0-9a-f]{6})$/i);
+  if (!match) return fallback;
+  return [Number.parseInt(match[1].slice(0, 2), 16), Number.parseInt(match[1].slice(2, 4), 16), Number.parseInt(match[1].slice(4, 6), 16)];
 }
 
 function groupedBuildingUnits(units: DivisionUnit[]) {
   return [...new Map(units.map((unit) => [unit.buildingId, units.filter((item) => item.buildingId === unit.buildingId)])).values()];
 }
 
-function allocationRows(units: DivisionUnit[], assignments: Record<string, DivisionAssignment>, members: DivisionMember[], divisionMode: "unit" | "building") {
-  if (divisionMode === "building") {
-    return groupedBuildingUnits(units).map((buildingUnits) => {
-      const firstAssignment = assignments[buildingUnits[0]?.id] ?? null;
-      const sameAssignment = buildingUnits.every((unit) => (assignments[unit.id] ?? null) === firstAssignment);
-      const value = buildingUnits.find((unit) => unit.buildingValue != null)?.buildingValue ?? buildingUnits.reduce((sum, unit) => sum + (unit.value ?? 0), 0);
-      return [
-        assignmentName(sameAssignment ? firstAssignment : null, members),
-        buildingUnits[0]?.buildingName ?? "Imóvel",
-        String(buildingUnits.reduce((sum, unit) => sum + unit.quantity, 0)),
-        money(value),
-        money(buildingUnits.reduce((sum, unit) => sum + unit.rent, 0)),
-      ];
-    });
-  }
-  return units.map((unit) => [
-    assignmentName(assignments[unit.id] ?? null, members),
-    `${unit.buildingName} - ${unit.code}`,
-    String(unit.quantity),
-    money(unit.value),
-    money(unit.rent),
-  ]);
+function destinationItems(units: DivisionUnit[], assignments: Record<string, DivisionAssignment>, destination: DivisionAssignment, divisionMode: "unit" | "building") {
+  const assignedUnits = units.filter((unit) => (assignments[unit.id] ?? null) === destination);
+  if (divisionMode === "unit") return assignedUnits.map((unit) => ({ label: `${unit.buildingName} - ${unit.code}`, value: unit.value ?? 0, rent: unit.rent }));
+  return groupedBuildingUnits(assignedUnits).map((buildingUnits) => ({
+    label: buildingUnits[0]?.buildingName ?? "Imóvel",
+    value: buildingUnits.find((unit) => unit.buildingValue != null)?.buildingValue ?? buildingUnits.reduce((sum, unit) => sum + (unit.value ?? 0), 0),
+    rent: buildingUnits.reduce((sum, unit) => sum + unit.rent, 0),
+  }));
 }
 
 export function downloadDivisionPdf({ simulationName, metrics, members = divisionMembers, transfers, units, assignments, divisionMode }: { simulationName: string; metrics: DivisionMetrics; members?: DivisionMember[]; transfers: EqualizationTransfer[]; units: DivisionUnit[]; assignments: Record<string, DivisionAssignment>; divisionMode: "unit" | "building" }) {
@@ -131,19 +113,69 @@ export function downloadDivisionPdf({ simulationName, metrics, members = divisio
     setFill(colors.surfaceAlt); doc.roundedRect(x + 7, y + 24, width - 14, 3, 1.5, 1.5, "F");
     setFill(color); doc.roundedRect(x + 7, y + 24, Math.max(1, (width - 14) * safeValue / 100), 3, 1.5, 1.5, "F");
   };
-  const table = (head: string[], body: string[][]) => {
-    autoTable(doc, {
-      startY: cursor,
-      margin: { left: margin, right: margin, top: 24, bottom: 19 },
-      head: [head.map(pdfText)],
-      body: body.map((row) => row.map(pdfText)),
-      theme: "grid",
-      styles: { font: "helvetica", fontSize: 7, cellPadding: 2.2, textColor: colors.text, fillColor: colors.surface, lineColor: colors.line, lineWidth: .2, overflow: "linebreak" },
-      headStyles: { fillColor: colors.surfaceAlt, textColor: colors.green, fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [20, 32, 48] },
-      willDrawPage: (data) => { if (data.pageNumber > 1) { drawBackground(); drawHeader(); } },
-    });
-    cursor = (doc.lastAutoTable?.finalY ?? cursor) + 6;
+  const destinationBlocks = () => {
+    const blockGap = 4;
+    const blockWidth = (pageWidth - margin * 2 - blockGap) / 2;
+    const sharedUnits = units.filter((unit) => assignments[unit.id] === "shared");
+    const pendingUnits = units.filter((unit) => !assignments[unit.id]);
+    const destinations = [
+      ...members.map((member) => ({ id: member.id as DivisionAssignment, name: member.name, color: colorFromHex(member.color, colors.green), summary: metrics.members.find((item) => item.id === member.id), note: sharedUnits.length ? "Inclui a fração dos compartilhados" : "Atribuições individuais" })),
+      { id: "shared" as DivisionAssignment, name: "Todos - Patrimônio compartilhado", color: colors.amber, summary: undefined, note: "25% para cada membro" },
+      ...(pendingUnits.length ? [{ id: null as DivisionAssignment, name: "Pendente de atribuição", color: colors.muted, summary: undefined, note: "Ainda não está em nenhum destino" }] : []),
+    ];
+    const estimatedRows = Math.ceil(destinations.length / 2);
+    if (cursor + 17 + estimatedRows * 66 > pageHeight - 20) newPage();
+    sectionTitle("Blocos da divisão", `${divisionMode === "building" ? "Imóveis/prédios inteiros" : "Unidades individuais"} - cada bloco mostra exatamente o que está atribuído`);
+    const maxItemsPerBlock = 7;
+    const drawBlock = (destination: typeof destinations[number], x: number, y: number, height: number) => {
+      const items = destinationItems(units, assignments, destination.id, divisionMode);
+      const visibleItems = items.slice(0, maxItemsPerBlock);
+      const moreItems = items.length - visibleItems.length;
+      const isMember = destination.id !== "shared" && destination.id !== null;
+      const rawValue = destination.id === "shared" ? sharedUnits.reduce((sum, unit) => sum + (unit.value ?? 0), 0) : destination.id === null ? pendingUnits.reduce((sum, unit) => sum + (unit.value ?? 0), 0) : destination.summary?.value ?? 0;
+      const rawRent = destination.id === "shared" ? sharedUnits.reduce((sum, unit) => sum + unit.rent, 0) : destination.id === null ? pendingUnits.reduce((sum, unit) => sum + unit.rent, 0) : destination.summary?.rent ?? 0;
+      const unitCount = destination.id === "shared" ? sharedUnits.reduce((sum, unit) => sum + unit.quantity, 0) : destination.id === null ? pendingUnits.reduce((sum, unit) => sum + unit.quantity, 0) : destination.summary?.units ?? 0;
+      const share = isMember ? destination.summary?.share ?? 0 : metrics.totalValue > 0 ? rawValue / metrics.totalValue * 100 : 0;
+      setFill(colors.surface); setStroke(colors.line); doc.roundedRect(x, y, blockWidth, height, 3, 3, "FD");
+      setFill(destination.color); doc.roundedRect(x, y, blockWidth, 2.4, 1.2, 1.2, "F");
+      setText(colors.text); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.text(pdfText(shortText(destination.name, 34)), x + 7, y + 10);
+      setText(colors.muted); doc.setFont("helvetica", "normal"); doc.setFontSize(6.2); doc.text(pdfText(destination.note), x + 7, y + 16);
+      const summaryY = y + 21;
+      const summaryWidth = (blockWidth - 14 - 9) / 4;
+      const summary = [["UNIDADES", String(unitCount)], ["PATRIMÔNIO", money(rawValue)], ["RENDA MENSAL", money(rawRent)], ["% TOTAL", `${share.toFixed(1)}%`]];
+      summary.forEach(([label, value], index) => {
+        const summaryX = x + 7 + index * (summaryWidth + 3);
+        if (index > 0) { setStroke(colors.line); doc.setLineWidth(.2); doc.line(summaryX - 1.5, summaryY, summaryX - 1.5, summaryY + 14); }
+        setText(colors.muted); doc.setFont("helvetica", "normal"); doc.setFontSize(5.3); doc.text(label, summaryX, summaryY + 4);
+        setText(colors.text); doc.setFont("helvetica", "bold"); doc.setFontSize(6.3); doc.text(pdfText(value), summaryX, summaryY + 11);
+      });
+      setStroke(colors.line); doc.setLineWidth(.2); doc.line(x + 7, y + 39, x + blockWidth - 7, y + 39);
+      if (!items.length) {
+        setText(colors.muted); doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.text("Nenhum imóvel ou unidade atribuído.", x + 7, y + 49);
+        return;
+      }
+      visibleItems.forEach((item, index) => {
+        const itemY = y + 47 + index * 7;
+        setText(colors.text); doc.setFont("helvetica", "normal"); doc.setFontSize(6.3); doc.text(pdfText(shortText(item.label, 27)), x + 7, itemY);
+        setText(colors.muted); doc.setFontSize(5.8); doc.text(`${money(item.value)} | ${money(item.rent)}/mês`, x + blockWidth - 7, itemY, { align: "right" });
+      });
+      if (moreItems > 0) {
+        setText(colors.muted); doc.setFont("helvetica", "italic"); doc.setFontSize(5.8); doc.text(`+ ${moreItems} item(ns) adicional(is) - total resumido acima`, x + 7, y + 47 + visibleItems.length * 7);
+      }
+    };
+    for (let index = 0; index < destinations.length; index += 2) {
+      const pair = destinations.slice(index, index + 2);
+      const heights = pair.map((destination) => {
+        const itemCount = Math.min(maxItemsPerBlock, destinationItems(units, assignments, destination.id, divisionMode).length);
+        const hasMoreItems = destinationItems(units, assignments, destination.id, divisionMode).length > maxItemsPerBlock;
+        return Math.max(59, 51 + itemCount * 7 + (hasMoreItems ? 7 : 0));
+      });
+      const rowHeight = Math.max(...heights);
+      ensureSpace(rowHeight + 5);
+      drawBlock(pair[0], margin, cursor, rowHeight);
+      if (pair[1]) drawBlock(pair[1], margin + blockWidth + blockGap, cursor, rowHeight);
+      cursor += rowHeight + 7;
+    }
   };
   const memberBars = () => {
     const cardGap = 4;
@@ -171,6 +203,8 @@ export function downloadDivisionPdf({ simulationName, metrics, members = divisio
     cursor += cardHeight + 9;
   };
   const equalization = () => {
+    const estimatedHeight = 17 + (transfers.length ? transfers.length * 24 + 9 : 31);
+    if (cursor + estimatedHeight > pageHeight - 20) newPage();
     sectionTitle("Resumo para igualar", "Quem deve pagar para quem com base no patrimônio selecionado");
     if (!transfers.length) {
       setFill(colors.surface); setStroke(colors.green); doc.roundedRect(margin, cursor, pageWidth - margin * 2, 24, 3, 3, "FD");
@@ -209,13 +243,7 @@ export function downloadDivisionPdf({ simulationName, metrics, members = divisio
   cursor += 39;
   memberBars();
   equalization();
-
-  sectionTitle("Totais por membro", "Valores individuais e diferenças em relação à meta");
-  table(["Membro", "Patrimônio", "% total", "Dif. patrimônio", "Renda mensal", "Dif. renda"], metrics.members.map((member) => [member.name, money(member.value), `${member.share.toFixed(1)}%`, signedMoney(member.valueDifference), money(member.rent), signedMoney(member.rentDifference)]));
-
-  sectionTitle("Distribuição incluída", `${divisionMode === "building" ? "Imóveis/prédios inteiros" : "Unidades individuais"} - ${units.length} unidades selecionadas`);
-  const rows = allocationRows(units, assignments, members, divisionMode);
-  table(["Destino", "Imóvel / unidade", "Unidades", "Patrimônio", "Renda mensal"], rows.length ? rows : [["Pendente", "Nenhum item selecionado", "0", money(0), money(0)]]);
+  destinationBlocks();
 
   for (let page = 1; page <= doc.getNumberOfPages(); page++) { doc.setPage(page); drawFooter(page); }
   doc.save(`Report_CardosoFinance_Divisao_${fileName(simulationName)}.pdf`);
